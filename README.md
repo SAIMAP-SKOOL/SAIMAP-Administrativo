@@ -8,7 +8,9 @@ App de estudio para la oposición al Cuerpo General Administrativo de la Adminis
 
 ## Cómo se abre
 
-Descarga el repositorio y abre `index.html` con doble clic. No hay que instalar nada.
+En la web: <https://saimap-skool.github.io/SAIMAP-Administrativo/>
+
+Sin conexión: descarga el repositorio y abre `index.html` con doble clic. No hay que instalar nada.
 
 ## Aviso
 
