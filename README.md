@@ -1,0 +1,17 @@
+# SAIMAP Administrativo
+
+App de estudio para la oposición al Cuerpo General Administrativo de la Administración del Estado (C1, ingreso libre).
+
+- 45 temas, con teoría, lecciones cortas y repasos.
+- Test rápido, preguntas oficiales de 2026, simulacro completo y supuestos prácticos.
+- El progreso se guarda solo en el navegador de cada dispositivo.
+
+## Cómo se abre
+
+Descarga el repositorio y abre `index.html` con doble clic. No hay que instalar nada.
+
+## Aviso
+
+Los textos legales se consultaron en diciembre de 2026. En el examen se aplica la normativa vigente ese día. No es una publicación oficial ni sustituye al BOE.
+
+Las licencias de las tipografías están en `fonts/`.
