@@ -23,6 +23,7 @@
     chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z"/></svg>',
     shelf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="4.5" height="17" rx="1"/><rect x="9.8" y="6.5" width="4.5" height="14" rx="1"/><path d="m16.6 8.2 3.4-.9 3 12.2-3.4.9z" transform="translate(-1.6 0)"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>',
     chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   };
 
@@ -89,13 +90,14 @@
     const s = P.liveStreak(G);
     return `<header class="top ${left ? '' : 'main'}">${left || BRAND('brand')}
       <a class="stat fire ${s ? 'lit' : ''}" href="#/progreso" aria-label="Racha: ${plural(s, 'día', 'días')}. Ver el progreso" style="text-decoration:none">${I.fire}${s}</a>
-      <a class="stat xp" href="#/progreso" aria-label="${G.xp} puntos de experiencia. Ver el progreso" style="text-decoration:none">${I.bolt}${G.xp}</a></header>`;
+      <a class="stat xp" href="#/progreso" aria-label="${G.xp} puntos de experiencia. Ver el progreso" style="text-decoration:none">${I.bolt}${G.xp}</a>
+      ${left ? `<button class="stat gear" data-sets aria-label="Ajustes">${I.gear}</button>` : `<a class="stat gear" href="#/ajustes" aria-label="Ajustes">${I.gear}</a>`}</header>`;
   }
   const setShell = m => { const c = document.body.classList; c.remove('tabs', 'read', 'focus'); c.add(m); };
-  const NAV = [['home', '#/', 'Inicio', 'home'], ['temario', '#/temario', 'Temario', 'shelf'], ['exam', '#/examen', 'Examen', 'target'], ['stats', '#/progreso', 'Progreso', 'chart']];
+  const NAV = [['home', '#/', 'Inicio', 'home'], ['temario', '#/temario', 'Temario', 'shelf'], ['exam', '#/examen', 'Examen', 'target'], ['stats', '#/progreso', 'Progreso', 'chart'], ['set', '#/ajustes', 'Ajustes', 'gear']];
   function renderNav(active) {
     const s = P.liveStreak(G);
-    $nav.innerHTML = BRAND('nbrand') + NAV.map(([k, h, t, ic]) => `<a href="${h}" class="${k === active ? 'on' : ''}" ${k === active ? 'aria-current="page"' : ''}>${I[ic]}<span>${t}</span></a>`).join('') +
+    $nav.innerHTML = BRAND('nbrand') + NAV.map(([k, h, t, ic]) => `<a href="${h}" class="${k === 'set' ? 'nset ' : ''}${k === active ? 'on' : ''}" ${k === active ? 'aria-current="page"' : ''}>${I[ic]}<span>${t}</span></a>`).join('') +
       `<div class="nfoot"><span class="nstat ${s ? 'lit' : ''}">${I.fire}<span>Racha</span><b>${plural(s, 'día', 'días')}</b></span><span class="nstat xp">${I.bolt}<span>Experiencia</span><b>${G.xp} XP</b></span></div>`;
   }
   function sheet(html, onClose) {
@@ -185,6 +187,7 @@
       <div class="readbar" aria-hidden="true"><i></i></div>
       <div class="tbar">${rd ? `<a class="btn" style="text-decoration:none;text-align:center" href="#/t/${u}/${m + 1}">${m === 4 ? 'Ir al repaso' : 'Siguiente apartado'}</a>` : `<button class="btn" data-go>${d ? 'Repetir la lección' : m === 5 ? 'Empezar el repaso' : 'Empezar la lección'}</button>`}</div>`;
     $app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => startLesson(u, m));
+    $app.querySelector('[data-sets]').onclick = quickSets;
     scrollTop();
     const body = $app.querySelector('.tbody');
     $app.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { prefs.fs = Math.max(14.5, Math.min(21, prefs.fs + (+b.dataset.fs) * 1.5)); savePrefs(); body.style.setProperty('--tfs', prefs.fs + 'px'); });
@@ -483,7 +486,7 @@
     $app.querySelector('#ok').onclick = () => go('#/examen'); scrollTop();
   }
 
-  // ---------- progreso y ajustes ----------
+  // ---------- progreso ----------
   function showStats() {
     const days = new Set(G.days || []), hist = G.hist || {}, goal = G.goal || 30, W = 18; let best = 0, run = 0, prev = null, cells = '';
     for (const d of [...days].sort()) { const t = new Date(d + 'T12:00'); run = prev && (t - prev) / 864e5 < 1.5 ? run + 1 : 1; best = Math.max(best, run); prev = t; }
@@ -491,26 +494,53 @@
     for (let i = 0; i < W * 7; i++) { const d = new Date(start); d.setDate(start.getDate() + i); const k = P.dayStr(d), x = hist[k] || 0; cells += d > now ? '<i style="visibility:hidden"></i>' : `<i class="${x >= goal ? 'l3' : x >= goal / 2 ? 'l2' : x ? 'l1' : ''} ${k === P.dayStr() ? 't' : ''}" title="${k}: ${x} XP"></i>`; }
     let ok = 0, ko = 0; for (const v of Object.values(CS.it)) { ok += v[0] || 0; ko += v[1] || 0; }
     const weak = E.weakItems(CS).sort((a, b) => CS.it[b.k][1] - CS.it[a.k][1]).slice(0, 8);
-    const seg = (k, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button data-set="${k}" data-v="${v}" class="${String(k === 'goal' ? G.goal : prefs[k]) === String(v) ? 'on' : ''}" aria-pressed="${String(k === 'goal' ? G.goal : prefs[k]) === String(v)}">${t}</button>`).join('')}</div>`;
     $app.innerHTML = topbar() + `<section class="stats"><h1>Progreso</h1>
       <div class="kgrid"><div class="kpi"><b>${P.liveStreak(G)}</b><small>días de racha</small></div><div class="kpi"><b>${best}</b><small>mejor racha</small></div><div class="kpi"><b>${ok + ko ? Math.round(100 * ok / (ok + ko)) + ' %' : '–'}</b><small>aciertos</small></div><div class="kpi"><b>${Object.keys(CS.done).length}</b><small>lecciones hechas</small></div></div>
       <h2>Actividad de las últimas ${W} semanas</h2><div class="heat" role="img" aria-label="${days.size} días con actividad">${cells}</div>
       <h2>Lo que más te cuesta</h2><div class="weak">${weak.length ? weak.map(i => `<div><b>${esc(i.kind === 'v' ? i.c : i.q.replace('___', '…'))}</b><small>Tema ${i.u}, lección ${i.m}</small></div>`).join('') : '<p class="sub">Aquí aparecerán las preguntas que más falles.</p>'}</div>
-      <h2>Ajustes</h2>
-      <div class="setrow"><span>Meta diaria</span>${seg('goal', [[15, '15 XP'], [30, '30 XP'], [60, '60 XP']])}</div>
-      <div class="setrow"><span>Tema</span>${seg('theme', [['auto', 'Auto'], ['light', 'Claro'], ['dark', 'Oscuro']])}</div>
-      <div class="setrow"><span>Sonidos</span>${seg('snd', [[true, 'Sí'], [false, 'No']])}</div>
-      <div class="setrow"><span>Animaciones</span>${seg('motion', [['auto', 'Sí'], ['reduce', 'Reducidas']])}</div>
+      <a class="btn plain" href="#/ajustes" style="margin-top:26px">Ajustes y copia de seguridad</a></section>`;
+    scrollTop();
+  }
+
+  // ---------- ajustes ----------
+  const setVal = k => k === 'goal' ? G.goal : k === 'fs' ? [15.5, 17, 20].reduce((a, b) => Math.abs(b - prefs.fs) < Math.abs(a - prefs.fs) ? b : a) : prefs[k];
+  const setRow = (k, label, opts) => `<div class="setrow"><span id="set-${k}">${label}</span><div class="seg" role="group" aria-labelledby="set-${k}">${opts.map(([v, t]) => `<button data-set="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
+  const themeRow = () => setRow('theme', 'Aspecto', [['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Automático']]);
+  const fsRow = () => setRow('fs', 'Letra', [[15.5, 'Pequeña'], [17, 'Normal'], [20, 'Grande']]);
+  function bindSets(root) {
+    const all = [...root.querySelectorAll('[data-set]')];
+    const paint = () => all.forEach(b => { const on = String(setVal(b.dataset.set)) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    all.forEach(b => b.onclick = () => {
+      const k = b.dataset.set, v = b.dataset.v;
+      if (k === 'goal') { G.goal = +v; saveG(); } else { prefs[k] = k === 'fs' ? +v : v === 'true' ? true : v === 'false' ? false : v; savePrefs(); applyTheme(); applyMotion(); }
+      if (k === 'fs') { const t = $app.querySelector('.tbody'); if (t) t.style.setProperty('--tfs', prefs.fs + 'px'); }
+      if (k === 'snd') FX.tone('ok');
+      if (k === 'vib') FX.buzz('ok');
+      paint();
+    });
+    paint();
+  }
+  // dentro de una lección se abre como ventana, para no perder el punto de lectura
+  function quickSets() {
+    const s = sheet(`<h2>Ajustes</h2>${themeRow()}${fsRow()}<button class="btn" data-x style="margin-top:18px">Listo</button>`);
+    bindSets(s.el); s.el.querySelector('[data-x]').onclick = s.close;
+  }
+  function showSettings() {
+    $app.innerHTML = topbar() + `<section class="stats"><h1>Ajustes</h1>
+      <h2>Pantalla</h2>${themeRow()}<p class="sub sethint">«Automático» usa el modo claro u oscuro de tu dispositivo.</p>
+      ${fsRow()}
+      ${setRow('motion', 'Animaciones', [['auto', 'Sí'], ['reduce', 'Reducidas']])}
+      <h2>Estudio</h2>
+      ${setRow('goal', 'Meta diaria', [[15, '15 XP'], [30, '30 XP'], [60, '60 XP']])}
+      ${setRow('snd', 'Sonidos', [[true, 'Sí'], [false, 'No']])}
+      ${navigator.vibrate && navigator.maxTouchPoints ? setRow('vib', 'Vibración', [[true, 'Sí'], [false, 'No']]) : ''}
       <h2>Copia de seguridad</h2><p class="sub">Tu progreso solo está en este navegador. Guarda una copia para no perderlo o para pasarlo a otro dispositivo.</p>
       <div class="two"><button class="btn plain" id="exp">Guardar copia</button><button class="btn plain" id="imp">Recuperar copia</button></div><input type="file" id="file" accept="application/json,.json" hidden><p class="msg" id="msg" role="status"></p></section>`;
-    $app.querySelectorAll('[data-set]').forEach(b => b.onclick = () => {
-      const k = b.dataset.set, v = b.dataset.v; if (k === 'goal') { G.goal = +v; saveG(); } else { prefs[k] = v === 'true' ? true : v === 'false' ? false : v; savePrefs(); applyTheme(); applyMotion(); }
-      const y = scrollY; showStats(); window.scrollTo(0, y); const n = $app.querySelector(`[data-set="${k}"][data-v="${v}"]`); if (n) n.focus();
-    });
+    bindSets($app);
     $app.querySelector('#exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'saimap-administrativo', g: G, c: CS, ex: EX })], { type: 'application/json' })); a.download = 'progreso-administrativo-' + P.dayStr() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
     const f = $app.querySelector('#file'), msg = $app.querySelector('#msg'); $app.querySelector('#imp').onclick = () => f.click();
     f.onchange = async () => {
-      try { const j = JSON.parse(await f.files[0].text()); if (j.app !== 'saimap-administrativo') throw 0; G = P.mergeGlobal(G, j.g); CS = P.mergeCourse(CS, j.c); const seen = new Set(EX.map(x => x.d)); EX = EX.concat((Array.isArray(j.ex) ? j.ex : []).filter(x => x && !seen.has(x.d))).sort((a, b) => a.d - b.d).slice(-60); saveG(); saveC(); LS.set('adm.ex', EX); showStats(); $app.querySelector('#msg').textContent = 'Copia recuperada.'; }
+      try { const j = JSON.parse(await f.files[0].text()); if (j.app !== 'saimap-administrativo') throw 0; G = P.mergeGlobal(G, j.g); CS = P.mergeCourse(CS, j.c); const seen = new Set(EX.map(x => x.d)); EX = EX.concat((Array.isArray(j.ex) ? j.ex : []).filter(x => x && !seen.has(x.d))).sort((a, b) => a.d - b.d).slice(-60); saveG(); saveC(); LS.set('adm.ex', EX); renderNav('set'); showSettings(); $app.querySelector('#msg').textContent = 'Copia recuperada.'; }
       catch (e) { msg.textContent = 'Ese archivo no es una copia de esta app.'; }
     };
     scrollTop();
@@ -528,6 +558,7 @@
     else if (t) tab('temario', () => showTemario(t[1]));
     else if (h === '#/examen') tab('exam', showExamHome);
     else if (h === '#/progreso') tab('stats', showStats);
+    else if (h === '#/ajustes') tab('set', showSettings);
     else tab('home', showHome);
   }
   window.addEventListener('hashchange', route);
