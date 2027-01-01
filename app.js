@@ -1,5 +1,5 @@
 // SAIMAP Administrativo · interfaz (vanilla JS, sin dependencias)
-// Sin cuentas ni servidor: el progreso se guarda en este navegador (claves adm.*) y se puede exportar a un archivo.
+// El progreso se guarda en este navegador (claves adm.*), se puede exportar a un archivo y, con la cuenta SAIMAP, se sincroniza.
 (function () {
   'use strict';
   const P = window.AdmEngine;
@@ -36,7 +36,7 @@
   let G = Object.assign(P.blankGlobal(), LS.get('adm.g', {}));
   let CS = Object.assign(P.blankCourse(), LS.get('adm.c', {}));
   let EX = LS.get('adm.ex', []);   // historial de exámenes
-  const saveG = () => LS.set('adm.g', G), saveC = () => LS.set('adm.c', CS);
+  const saveG = () => { LS.set('adm.g', G); queuePush(); }, saveC = () => { LS.set('adm.c', CS); queuePush(); }, saveEX = () => { LS.set('adm.ex', EX); queuePush(); };
   const prefs = Object.assign({ theme: 'auto', motion: 'auto', vib: true, snd: false, fs: 17 }, LS.get('adm.prefs', {}));
   const savePrefs = () => LS.set('adm.prefs', prefs);
 
@@ -475,7 +475,7 @@
     idx.forEach(([q, i]) => { if (q.k && Y.ans[i] != null) P.record(CS, q.k, q.o[Y.ans[i]] === q.a); });
     P.finish(G, CS, null, tot.ok / tot.n, false); logDay(); saveC(); saveG();
     const nota = parts.reduce((s, [, r]) => s + r.nota, 0) / parts.length;
-    EX = EX.concat({ t: Y.t, d: Date.now(), ok: tot.ok, ko: tot.ko, bl: tot.bl, nota: Math.round(nota * 100) / 100 }).slice(-60); LS.set('adm.ex', EX);
+    EX = EX.concat({ t: Y.t, d: Date.now(), ok: tot.ok, ko: tot.ko, bl: tot.bl, nota: Math.round(nota * 100) / 100 }).slice(-60); saveEX();
     $app.innerHTML = `<div class="exam"><h1>${late ? 'Se acabó el tiempo' : 'Resultado'}</h1><p class="sub">${esc(Y.t)}</p>
       ${parts.map(([t, r]) => `${parts.length > 1 ? `<h2>${t}</h2>` : ''}<div class="score"><div class="kpi"><b>${num(r.nota)}</b><small>sobre 50</small></div><div class="kpi"><b>${r.ok}</b><small>aciertos</small></div><div class="kpi"><b>${r.ko}</b><small>errores</small></div><div class="kpi"><b>${r.bl}</b><small>en blanco</small></div></div>
       <p class="sub">Puntos netos: ${r.ok} − ${r.ko} ÷ 3 = ${num(r.net)} de ${r.n}. ${r.nota >= 25 ? 'Superas la mitad de la escala.' : 'Por debajo de 25, la mitad de la escala.'}</p>`).join('')}
@@ -512,7 +512,7 @@
     const paint = () => all.forEach(b => { const on = String(setVal(b.dataset.set)) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     all.forEach(b => b.onclick = () => {
       const k = b.dataset.set, v = b.dataset.v;
-      if (k === 'goal') { G.goal = +v; saveG(); } else { prefs[k] = k === 'fs' ? +v : v === 'true' ? true : v === 'false' ? false : v; savePrefs(); applyTheme(); applyMotion(); }
+      if (k === 'goal') { G.goal = +v; G.t = Date.now(); saveG(); } else { prefs[k] = k === 'fs' ? +v : v === 'true' ? true : v === 'false' ? false : v; savePrefs(); applyTheme(); applyMotion(); }
       if (k === 'fs') { const t = $app.querySelector('.tbody'); if (t) t.style.setProperty('--tfs', prefs.fs + 'px'); }
       if (k === 'snd') FX.tone('ok');
       if (k === 'vib') FX.buzz('ok');
@@ -527,6 +527,7 @@
   }
   function showSettings() {
     $app.innerHTML = topbar() + `<section class="stats"><h1>Ajustes</h1>
+      <h2>Cuenta</h2><div class="acct"></div>
       <h2>Pantalla</h2>${themeRow()}<p class="sub sethint">«Automático» usa el modo claro u oscuro de tu dispositivo.</p>
       ${fsRow()}
       ${setRow('motion', 'Animaciones', [['auto', 'Sí'], ['reduce', 'Reducidas']])}
@@ -534,16 +535,89 @@
       ${setRow('goal', 'Meta diaria', [[15, '15 XP'], [30, '30 XP'], [60, '60 XP']])}
       ${setRow('snd', 'Sonidos', [[true, 'Sí'], [false, 'No']])}
       ${navigator.vibrate && navigator.maxTouchPoints ? setRow('vib', 'Vibración', [[true, 'Sí'], [false, 'No']]) : ''}
-      <h2>Copia de seguridad</h2><p class="sub">Tu progreso solo está en este navegador. Guarda una copia para no perderlo o para pasarlo a otro dispositivo.</p>
+      <h2>Copia de seguridad</h2><p class="sub">Guarda tu progreso en un archivo, con cuenta o sin ella. Sirve para no perderlo o para pasarlo a otro dispositivo.</p>
       <div class="two"><button class="btn plain" id="exp">Guardar copia</button><button class="btn plain" id="imp">Recuperar copia</button></div><input type="file" id="file" accept="application/json,.json" hidden><p class="msg" id="msg" role="status"></p></section>`;
-    bindSets($app);
+    bindSets($app); acctBox = $app.querySelector('.acct'); paintAcct(acctBox);
     $app.querySelector('#exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'saimap-administrativo', g: G, c: CS, ex: EX })], { type: 'application/json' })); a.download = 'progreso-administrativo-' + P.dayStr() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
     const f = $app.querySelector('#file'), msg = $app.querySelector('#msg'); $app.querySelector('#imp').onclick = () => f.click();
     f.onchange = async () => {
-      try { const j = JSON.parse(await f.files[0].text()); if (j.app !== 'saimap-administrativo') throw 0; G = P.mergeGlobal(G, j.g); CS = P.mergeCourse(CS, j.c); const seen = new Set(EX.map(x => x.d)); EX = EX.concat((Array.isArray(j.ex) ? j.ex : []).filter(x => x && !seen.has(x.d))).sort((a, b) => a.d - b.d).slice(-60); saveG(); saveC(); LS.set('adm.ex', EX); renderNav('set'); showSettings(); $app.querySelector('#msg').textContent = 'Copia recuperada.'; }
+      try { const j = JSON.parse(await f.files[0].text()); if (j.app !== 'saimap-administrativo') throw 0; G = P.mergeGlobal(G, j.g); CS = P.mergeCourse(CS, j.c); EX = mergeEx(EX, j.ex); saveG(); saveC(); saveEX(); renderNav('set'); showSettings(); $app.querySelector('#msg').textContent = 'Copia recuperada.'; }
       catch (e) { msg.textContent = 'Ese archivo no es una copia de esta app.'; }
     };
     scrollTop();
+  }
+
+  // ---------- cuenta SAIMAP (Firebase, la misma que Psicología y Lingo) y progreso sincronizado ----------
+  // Un solo documento, users/<uid>/courses/adm, con el progreso en texto JSON: { v, g, c, ex }.
+  // Sin sesión, sin conexión o abierta desde un archivo, la app funciona igual y guarda solo en este navegador.
+  const Cloud = { on: false, ready: false, uid: null, name: '', email: '', photo: '', err: '', auth: null, doc: null };
+  let pushTimer = 0, dirty = false, formMsg = '', acctBox = null;
+  const mergeEx = (a, b) => { const seen = new Set(a.map(x => x.d)); return a.concat((Array.isArray(b) ? b : []).filter(x => x && !seen.has(x.d))).sort((x, y) => x.d - y.d).slice(-60); };
+  const packed = () => ({ v: 1, g: JSON.stringify(G), c: JSON.stringify(CS), ex: JSON.stringify(EX) });
+  function absorb(d) {
+    if (!d) return;
+    const p = k => { try { return JSON.parse(d[k]); } catch (e) { return null; } };
+    G = P.mergeGlobal(G, p('g')); CS = P.mergeCourse(CS, p('c')); EX = mergeEx(EX, p('ex'));
+    LS.set('adm.g', G); LS.set('adm.c', CS); LS.set('adm.ex', EX);
+  }
+  function queuePush() { if (!Cloud.doc) return; dirty = true; clearTimeout(pushTimer); pushTimer = setTimeout(() => flush(), 1200); }
+  // Lee lo que haya en la cuenta, lo une con lo de este dispositivo y lo guarda: así dos dispositivos no se pisan.
+  async function flush() {
+    clearTimeout(pushTimer); const doc = Cloud.doc; if (!doc || !dirty) return true;
+    dirty = false;
+    try {
+      await Cloud.fs.runTransaction(async t => { const s = await t.get(doc); if (Cloud.doc !== doc) return; if (s.exists) absorb(s.data()); t.set(doc, packed()); });
+      if (Cloud.err) { Cloud.err = ''; refreshAcct(); }
+      return true;
+    } catch (e) { dirty = true; Cloud.err = 'No se ha podido guardar en tu cuenta. Tu progreso sigue en este dispositivo y se reintentará.'; refreshAcct(); return false; }
+  }
+  function clearLocal() {
+    ['adm.g', 'adm.c', 'adm.ex', 'adm.x', 'adm.uid'].forEach(k => LS.del(k));
+    G = P.blankGlobal(); CS = P.blankCourse(); EX = [];
+  }
+  const repaint = () => { if (!L && !X && !document.querySelector('.veil') && !/^#\/t\//.test(location.hash)) route(); };
+  async function initCloud() {
+    const cfg = window.SAIMAP_FIREBASE, off = () => { Cloud.ready = true; refreshAcct(); };
+    if (!cfg || !/^https?:$/.test(location.protocol)) return off();
+    const load = f => new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-' + f + '-compat.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    try {
+      await load('app'); await Promise.all([load('auth'), load('firestore')]);
+      firebase.initializeApp(cfg); Cloud.auth = firebase.auth(); Cloud.fs = firebase.firestore(); Cloud.auth.languageCode = 'es'; Cloud.on = true;
+      Cloud.auth.getRedirectResult().catch(e => { formMsg = authMsg(e); refreshAcct(); });
+      Cloud.auth.onAuthStateChanged(async u => {
+        if (u) {
+          const prev = LS.get('adm.uid', null); if (prev && prev !== u.uid) { stopExam(); clearLocal(); }   // el progreso guardado era de otra cuenta
+          LS.set('adm.uid', u.uid);
+          Object.assign(Cloud, { uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '', doc: Cloud.fs.collection('users').doc(u.uid).collection('courses').doc('adm') });
+          const before = JSON.stringify(packed()); dirty = true; await flush();
+          Cloud.ready = true; refreshAcct(); if (before !== JSON.stringify(packed()) || prev !== u.uid) repaint();
+        } else { Object.assign(Cloud, { uid: null, doc: null, name: '', email: '', photo: '', err: '', ready: true }); refreshAcct(); }
+      });
+    } catch (e) { Cloud.on = false; off(); }
+  }
+  const authMsg = e => ({ 'auth/popup-closed-by-user': 'Has cerrado la ventana de Google antes de terminar.', 'auth/cancelled-popup-request': '', 'auth/network-request-failed': 'No hay conexión. Inténtalo de nuevo.', 'auth/too-many-requests': 'Demasiados intentos. Espera un poco y vuelve a probar.', 'auth/account-exists-with-different-credential': 'Ese correo ya tiene cuenta SAIMAP con contraseña. Inicia sesión en SAIMAP Psicología y vuelve aquí: entrarás con la misma cuenta.' }[e && e.code] ?? 'No se ha podido iniciar sesión. Inténtalo de nuevo.');
+  function google() {
+    const p = new firebase.auth.GoogleAuthProvider(); formMsg = '';
+    Cloud.auth.signInWithPopup(p).catch(e => { if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) return Cloud.auth.signInWithRedirect(p); formMsg = authMsg(e); refreshAcct(); });
+  }
+  async function signOut() {
+    dirty = true;
+    if (!await flush()) { Cloud.err = 'No hay conexión con tu cuenta. Cierra la sesión cuando vuelva, para no perder lo último que has hecho.'; return refreshAcct(); }
+    await Cloud.auth.signOut(); clearLocal(); formMsg = ''; route();
+  }
+  function refreshAcct() { if (acctBox && document.body.contains(acctBox)) paintAcct(acctBox); }
+  function paintAcct(box) {
+    const WEB = 'https://saimap-skool.github.io/SAIMAP-Administrativo/#/ajustes', PSI = 'https://saimap-skool.github.io/SAIMAP-Psicologia/';
+    if (!Cloud.on) { box.innerHTML = !Cloud.ready ? '<p class="small">Conectando…</p>' : location.protocol === 'file:' ? `<p class="small">Para entrar con tu cuenta de Google, abre la app en la web: <a href="${WEB}">SAIMAP Administrativo</a>.</p>` : '<p class="small">Sin conexión con las cuentas. Tu progreso se guarda en este dispositivo.</p>'; return; }
+    if (!Cloud.ready) { box.innerHTML = '<p class="small">Cargando tu progreso…</p>'; return; }
+    const legal = `<p class="small">Es la misma cuenta que en SAIMAP Psicología y SAIMAP Lingo. <a href="${PSI}privacidad.html">Privacidad</a> · <a href="${PSI}borrar-cuenta.html">Borrar la cuenta</a></p>`;
+    box.innerHTML = Cloud.uid
+      ? `<div class="who"><span class="av">${Cloud.photo ? `<img alt="" src="${esc(Cloud.photo)}" referrerpolicy="no-referrer">` : esc((Cloud.name || Cloud.email || '?')[0].toUpperCase())}</span><div><b>${esc(Cloud.name || Cloud.email)}</b><small>${Cloud.name && Cloud.email ? esc(Cloud.email) : 'Cuenta SAIMAP'}</small></div></div>
+        <p class="${Cloud.err ? 'msg err' : 'small'}" role="status">${Cloud.err ? esc(Cloud.err) : 'Tu progreso se guarda en tu cuenta.'}</p><button class="btn plain" data-a="out">Cerrar sesión</button>${legal}`
+      : `<p class="small">Entra para guardar tu progreso y seguir en cualquier dispositivo. Es opcional.</p>
+        <button class="btn gbtn" data-a="in"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.6a4.8 4.8 0 0 1-2.1 3.1v2.6h3.4c2-1.8 3.1-4.500 3.100-7.600z"/><path fill="#34A853" d="M12 22c2.800 0 5.200-.9 6.900-2.500l-3.400-2.600c-.9.6-2.100 1-3.500 1-2.700 0-5-1.800-5.800-4.300H2.700v2.700A10.300 10.300 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.200 13.600a6 6 0 0 1 0-3.900V7H2.700a10.200 10.200 0 0 0 0 9.300z"/><path fill="#EA4335" d="M12 5.900c1.500 0 2.900.5 4 1.600l3-3A10.200 10.200 0 0 0 2.700 7l3.500 2.700C7 7.300 9.300 5.900 12 5.900z"/></svg>Continuar con Google</button>
+        ${formMsg ? `<p class="msg err" role="status">${esc(formMsg)}</p>` : ''}${legal}`;
+    box.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'in') google(); else { b.disabled = true; signOut(); } };
   }
 
   // ---------- rutas ----------
@@ -563,5 +637,7 @@
   }
   window.addEventListener('hashchange', route);
   window.addEventListener('pagehide', saveX);
+  window.addEventListener('online', () => { if (dirty) flush(); });
   route();
+  initCloud();
 })();

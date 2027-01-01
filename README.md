@@ -4,7 +4,7 @@ App de estudio para la oposición al Cuerpo General Administrativo de la Adminis
 
 - 45 temas, con teoría, lecciones cortas y repasos.
 - Test rápido, preguntas oficiales de 2026, simulacro completo y supuestos prácticos.
-- El progreso se guarda solo en el navegador de cada dispositivo.
+- El progreso se guarda en el navegador y, si inicias sesión con Google, también en tu cuenta SAIMAP.
 
 ## Cómo se abre
 
